@@ -189,20 +189,27 @@ export async function performOCR(imageBlob: Blob | string, lang: string = 'jpn')
     const secondaryConfig = isExtensionPage ? cdnConfig : packagedConfig;
 
     try {
-        const worker = await createTessWorker(tessLang, primaryConfig);
-        const ret = await worker.recognize(imageBlob);
-        console.log('OCR Complete', ret.data);
-        await worker.terminate();
-        return ret.data;
+        return await recognizeWithWorker(imageBlob, tessLang, primaryConfig);
     } catch (primaryError) {
         console.warn('Primary OCR worker failed, retrying with alternate assets...', primaryError);
-        const worker = await createTessWorker(tessLang, secondaryConfig);
-        const ret = await worker.recognize(imageBlob);
-        console.log('OCR Complete (fallback)', ret.data);
-        await worker.terminate();
-        return ret.data;
+        return await recognizeWithWorker(imageBlob, tessLang, secondaryConfig);
     }
 }
+
+async function recognizeWithWorker(
+    imageBlob: Blob | string,
+    tessLang: string,
+    paths: Parameters<typeof createTessWorker>[1],
+) {
+    const worker = await createTessWorker(tessLang, paths);
+    try {
+        const result = await worker.recognize(imageBlob);
+        return result.data;
+    } finally {
+        await worker.terminate();
+    }
+}
+
 
 async function createTessWorker(tessLang: string, paths: { workerPath: string; corePath: string; langPath: string; gzip: boolean; workerBlobURL: boolean; }) {
     const worker = await Tesseract.createWorker(tessLang, 1, {
